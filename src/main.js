@@ -8,6 +8,15 @@ const IS_MAC = process.platform === 'darwin';
 const IS_WIN = process.platform === 'win32';
 const IS_LINUX = process.platform === 'linux';
 
+if (IS_LINUX) {
+  // Wayland (Ubuntu's default session) does not let an app put its window behind the
+  // desktop, so the wallpaper ends up as a normal window or not at all. Run through X11
+  // (XWayland on a Wayland session), where a desktop-type window works.
+  app.commandLine.appendSwitch('ozone-platform', 'x11');
+  // the play-mode layer and the toolbar are transparent windows
+  app.commandLine.appendSwitch('enable-transparent-visuals');
+}
+
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 
 /* ---------------- settings ---------------- */
@@ -98,6 +107,7 @@ function buildWalls() {
     const wall = { win, display: d, ready: false };
     win.setIgnoreMouseEvents(true);
     if (IS_MAC) win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false });
+    if (IS_LINUX) win.setVisibleOnAllWorkspaces(true);
     win.loadFile(asset('wallpaper', 'index.html'));
     win.once('ready-to-show', () => {
       win.showInactive();
