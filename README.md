@@ -17,15 +17,104 @@ A live winter wallpaper for **macOS, Windows and Linux**: a snowy mountain villa
 
 All versions are on the [Releases page](https://github.com/OWNER/REPO/releases).
 
-### First launch
+**Which file do I need?**
 
-The app is not signed with a paid Apple or Microsoft certificate, so your system will warn you the first time.
+- **Mac:** click the Apple menu  → **About This Mac**. If "Chip" says **Apple M1, M2, M3, M4…**, download **arm64**. If it says **Intel**, download **x64**.
+- **Windows:** use the **installer** if you are not sure. The **portable** file runs without installing, for example from a USB stick.
+- **Linux:** the **AppImage** works on almost every distribution. On Ubuntu, Debian, Linux Mint, Pop!_OS or elementary OS you can also use the **.deb**.
 
-- **macOS:** open the `.dmg` and drag **Snowfall** into **Applications**. The first time, right-click Snowfall in Applications and choose **Open**, then **Open** again. If macOS says the app "is damaged", run this once in Terminal:
-  `xattr -cr /Applications/Snowfall.app`
-- **Windows:** if SmartScreen appears, click **More info** and then **Run anyway**.
-- **Linux (AppImage):** make it executable with `chmod +x Snowfall-linux-x86_64.AppImage`, then double-click it or run it.
-- **Linux (.deb):** `sudo apt install ./Snowfall-linux-amd64.deb`
+## Install and run
+
+Snowfall is free and not signed with a paid Apple or Microsoft developer certificate, so your computer shows a warning the first time you open it. The steps below show how to get past it once. After that it opens normally.
+
+### macOS
+
+1. Download the `.dmg` for your Mac (see "Which file do I need?" above).
+2. Double-click the downloaded file. A window opens with the Snowfall icon and an Applications folder.
+3. Drag **Snowfall** onto the **Applications** folder.
+4. Open **Finder → Applications**. **Right-click** (or Control-click) **Snowfall** and choose **Open**.
+5. macOS asks whether you are sure. Click **Open**.
+   - On newer macOS versions you may not see an Open button. Then go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to the Snowfall message. Enter your password and click **Open**.
+   - If macOS says **"Snowfall is damaged and can't be opened"**, open **Terminal** (press ⌘ Space and type Terminal), paste this line and press Return, then open Snowfall again:
+     ```
+     xattr -cr /Applications/Snowfall.app
+     ```
+6. The snowy wallpaper appears behind your desktop icons, and a **snowflake icon** appears in the menu bar at the top right. The Settings window opens the first time.
+7. You can now eject the Snowfall disk in Finder and delete the `.dmg` file.
+
+**Start automatically:** Settings → General → turn on **Start Snowfall when I log in**.
+
+### Windows 10 and 11
+
+**Installer (recommended)**
+
+1. Download `Snowfall-windows-setup.exe`.
+2. Double-click it.
+3. If a blue **"Windows protected your PC"** box appears, click **More info**, then **Run anyway**.
+4. Snowfall installs in a few seconds and starts by itself. You do not need administrator rights.
+5. The wallpaper appears behind your desktop icons, and a **snowflake icon** appears in the system tray at the bottom right. If you do not see it, click the small **^** arrow next to the clock.
+6. Next time, open Snowfall from the **Start menu** or the desktop shortcut.
+
+**Portable (no install)**
+
+1. Download `Snowfall-windows-portable.exe` and put it wherever you like, for example in Documents or on a USB stick.
+2. Double-click it. If SmartScreen appears, click **More info → Run anyway**.
+
+**Start automatically:** Settings → General → turn on **Start Snowfall when I log in**.
+
+### Linux
+
+**AppImage (any distribution)**
+
+1. Download `Snowfall-linux-x86_64.AppImage`.
+2. Make it executable, using one of these:
+   - In your file manager: right-click the file → **Properties** → **Permissions** → tick **Allow executing file as program**.
+   - Or in a terminal:
+     ```
+     chmod +x ~/Downloads/Snowfall-linux-x86_64.AppImage
+     ```
+3. Double-click the file, or run it from the terminal:
+   ```
+   ~/Downloads/Snowfall-linux-x86_64.AppImage
+   ```
+4. If it does not start and mentions **FUSE** or **libfuse.so.2**, install FUSE 2 once, then try again:
+   - Ubuntu 24.04 and later: `sudo apt install libfuse2t64`
+   - Ubuntu 22.04, Debian, Mint: `sudo apt install libfuse2`
+   - Fedora: `sudo dnf install fuse fuse-libs`
+   - Arch / Manjaro: `sudo pacman -S fuse2`
+
+**.deb (Ubuntu, Debian, Mint, Pop!_OS)**
+
+1. Download `Snowfall-linux-amd64.deb`.
+2. Install it, either by double-clicking it (opens the Software app) or in a terminal:
+   ```
+   sudo apt install ~/Downloads/Snowfall-linux-amd64.deb
+   ```
+3. Open **Snowfall** from your applications menu.
+
+The **snowflake icon** appears in the top bar or system tray. On GNOME, tray icons need the "AppIndicator and KStatusNotifierItem Support" extension, which Ubuntu includes by default.
+
+**Start automatically:** Settings → General → turn on **Start Snowfall when I log in**.
+
+**Wayland:** some desktops do not let apps place a window behind the desktop icons on Wayland. If Snowfall shows up as a normal window, log out, pick the **"Ubuntu on Xorg"** / **"Plasma (X11)"** session on the login screen (gear icon), and log in again.
+
+## Uninstall
+
+- **macOS:** quit Snowfall from the snowflake menu (**Quit Snowfall**), then drag **Snowfall** from Applications to the Trash. To remove its settings too, delete `~/Library/Application Support/Snowfall`.
+- **Windows:** quit Snowfall from the tray icon, then go to **Settings → Apps → Installed apps**, find **Snowfall**, and click **Uninstall**. For the portable version, just delete the file. Settings are stored in `%APPDATA%\Snowfall`.
+- **Linux:** quit Snowfall from the tray icon. Delete the AppImage file, or run `sudo apt remove snowfall` for the .deb. Settings are stored in `~/.config/Snowfall`, and the start-at-login entry in `~/.config/autostart/snowfall.desktop`.
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| I can't see the wallpaper | Minimise your windows or show the desktop (macOS: ⌘ F3 or swipe with four fingers; Windows: Win + D). Snowfall draws behind everything else. |
+| My desktop icons are gone | Snowfall never hides icons. Check that desktop icons are turned on in your system (Windows: right-click the desktop → View → Show desktop icons). |
+| The snowflake icon is missing | macOS: the menu bar may be full; quit another menu-bar app or hold ⌘ and drag icons to make room. Windows: click the **^** arrow next to the clock. |
+| It uses too much battery | Settings → Wallpaper → Graphics: **Balanced** and Frame rate: **30 FPS**. Or Settings → General → **Pause on battery power**. |
+| Clicks don't throw snowballs | Click an activity on the toolbar first (or press ⌥ ⌘ P / Ctrl + Alt + P). That starts play mode; then click anywhere. |
+| The toolbar is lost off-screen | Snowflake menu → **Reset toolbar position**. |
+| I want to close it | Snowflake menu → **Quit Snowfall**. |
 
 ## How to use
 
