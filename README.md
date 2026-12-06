@@ -8,14 +8,14 @@ A live winter wallpaper for **macOS, Windows and Linux**: a snowy mountain villa
 
 | System | Download |
 |---|---|
-| macOS (Apple Silicon: M1, M2, M3, M4…) | [Snowfall-mac-arm64.dmg](https://github.com/OWNER/REPO/releases/latest/download/Snowfall-mac-arm64.dmg) |
-| macOS (Intel) | [Snowfall-mac-x64.dmg](https://github.com/OWNER/REPO/releases/latest/download/Snowfall-mac-x64.dmg) |
-| Windows 10 / 11 (installer) | [Snowfall-windows-setup.exe](https://github.com/OWNER/REPO/releases/latest/download/Snowfall-windows-setup.exe) |
-| Windows 10 / 11 (portable, no install) | [Snowfall-windows-portable.exe](https://github.com/OWNER/REPO/releases/latest/download/Snowfall-windows-portable.exe) |
-| Linux (any distro) | [Snowfall-linux-x86_64.AppImage](https://github.com/OWNER/REPO/releases/latest/download/Snowfall-linux-x86_64.AppImage) |
-| Linux (Debian / Ubuntu) | [Snowfall-linux-amd64.deb](https://github.com/OWNER/REPO/releases/latest/download/Snowfall-linux-amd64.deb) |
+| macOS (Apple Silicon: M1, M2, M3, M4…) | [Snowfall-mac-arm64.dmg](https://github.com/Manojsinghgit/snowfall/releases/latest/download/Snowfall-mac-arm64.dmg) |
+| macOS (Intel) | [Snowfall-mac-x64.dmg](https://github.com/Manojsinghgit/snowfall/releases/latest/download/Snowfall-mac-x64.dmg) |
+| Windows 10 / 11 (installer) | [Snowfall-windows-setup.exe](https://github.com/Manojsinghgit/snowfall/releases/latest/download/Snowfall-windows-setup.exe) |
+| Windows 10 / 11 (portable, no install) | [Snowfall-windows-portable.exe](https://github.com/Manojsinghgit/snowfall/releases/latest/download/Snowfall-windows-portable.exe) |
+| Linux (any distro) | [Snowfall-linux-x86_64.AppImage](https://github.com/Manojsinghgit/snowfall/releases/latest/download/Snowfall-linux-x86_64.AppImage) |
+| Linux (Debian / Ubuntu) | [Snowfall-linux-amd64.deb](https://github.com/Manojsinghgit/snowfall/releases/latest/download/Snowfall-linux-amd64.deb) |
 
-All versions are on the [Releases page](https://github.com/OWNER/REPO/releases).
+All versions are on the [Releases page](https://github.com/Manojsinghgit/snowfall/releases).
 
 **Which file do I need?**
 
