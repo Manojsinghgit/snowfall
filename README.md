@@ -113,6 +113,7 @@ The **snowflake icon** appears in the top bar or system tray. On GNOME, tray ico
 | The snowflake icon is missing | macOS: the menu bar may be full; quit another menu-bar app or hold ⌘ and drag icons to make room. Windows: click the **^** arrow next to the clock. |
 | It uses too much battery | Settings → Wallpaper → Graphics: **Balanced** and Frame rate: **30 FPS**. Or Settings → General → **Pause on battery power**. |
 | Clicks don't throw snowballs | Click an activity on the toolbar first (or press ⌥ ⌘ P / Ctrl + Alt + P). That starts play mode; then click anywhere. |
+| Linux: "Snowfall has closed unexpectedly" or `GPU process exited unexpectedly` | Update to the latest version, which draws without the GPU on Linux. On an older version, start it with `snowfall --disable-gpu` (or `./Snowfall-linux-x86_64.AppImage --disable-gpu`). |
 | The toolbar is lost off-screen | Snowflake menu → **Reset toolbar position**. |
 | I want to close it | Snowflake menu → **Quit Snowfall**. |
 

@@ -19,6 +19,26 @@ if (IS_LINUX) {
 
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 
+/* ---------------- graphics safety ----------------
+   Some Linux GPU drivers crash Chromium's GPU process (exit code 139) and the app closes.
+   The scene is plain 2D canvas, so software rendering is fast enough. Linux uses it by
+   default (start with --enable-gpu to try the GPU). On any system, if the GPU process
+   crashes, Snowfall remembers it and restarts itself without the GPU. */
+const gpuOffFile = path.join(app.getPath('userData'), 'gpu-off');
+const forceGpu = process.argv.includes('--enable-gpu');
+const gpuOff = !forceGpu && (IS_LINUX || process.argv.includes('--disable-gpu') || fs.existsSync(gpuOffFile));
+if (gpuOff) {
+  app.disableHardwareAcceleration();
+  app.commandLine.appendSwitch('disable-gpu');
+  app.commandLine.appendSwitch('disable-gpu-compositing');
+}
+app.on('child-process-gone', (_e, d) => {
+  if (d.type !== 'GPU' || gpuOff || d.reason === 'clean-exit') return;
+  try { fs.mkdirSync(path.dirname(gpuOffFile), { recursive: true }); fs.writeFileSync(gpuOffFile, d.reason + '\n'); } catch {}
+  app.relaunch({ args: process.argv.slice(1).concat('--disable-gpu') });
+  app.exit(0);
+});
+
 /* ---------------- settings ---------------- */
 const DEFAULTS = {
   density: 55, clock: true, h24: true, greet: true, aurora: true, shooting: true,
