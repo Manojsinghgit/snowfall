@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<title>Snowfall play mode</title>
+<style>
+/* Clear layer over the screen during play mode: clicks go to the wallpaper underneath. */
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:rgba(0,0,0,.01);cursor:crosshair;overflow:hidden;font-family:-apple-system,"Segoe UI",Ubuntu,system-ui,sans-serif;user-select:none}
+.pill{position:fixed;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:8px 8px 8px 18px;border-radius:999px;
+  background:rgba(10,20,48,.8);border:1px solid rgba(255,255,255,.15);color:#eef4ff;font-size:14px;cursor:default;box-shadow:0 8px 30px rgba(0,0,0,.3)}
+.pill b{color:#ffd27a}
+.pill button{border:0;border-radius:999px;background:#ffd27a;color:#2a1a00;font:600 13px inherit;padding:8px 14px;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="pill" id="pill"><span>Play mode: <b id="m">Snowball</b> · click anywhere · Esc to exit</span><button id="x">Done</button></div>
+<script>
+{
+const S=window.snowfall,q=new URLSearchParams(location.search);
+const NAMES={ball:'Snowball',man:'Snowman',fire:'Fireworks',lamp:'House lights'};
+const pill=document.getElementById('pill');
+pill.style.top=(Number(q.get('insetTop')||0)+14)+'px';
+document.getElementById('m').textContent=NAMES[q.get('mode')]||'Snowball';
+S.onPrefs(p=>{document.getElementById('m').textContent=NAMES[p.mode]||p.mode});
+document.getElementById('x').onclick=e=>{e.stopPropagation();S.play('exit')};
+pill.addEventListener('pointerdown',e=>e.stopPropagation());
+addEventListener('pointerdown',e=>{if(e.button===0)S.play('click',e.clientX,e.clientY);else S.play('exit')});
+let last=0;addEventListener('pointermove',e=>{const n=performance.now();if(n-last>30){last=n;S.play('move',e.clientX,e.clientY)}});
+addEventListener('keydown',e=>{if(e.key==='Escape')S.play('exit')});
+addEventListener('contextmenu',e=>{e.preventDefault();S.play('exit')});
+}
+</script>
+</body>
+</html>

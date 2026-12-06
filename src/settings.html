@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<title>Snowfall Settings</title>
+<style>
+/* Settings: four tabs, calm night palette matching the wallpaper. */
+:root{--bg:#0b1530;--card:#13214a;--line:rgba(255,255,255,.1);--ink:#eef4ff;--mut:#9fb0d6;--gold:#ffd27a}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,"Segoe UI",Ubuntu,system-ui,sans-serif;display:flex;flex-direction:column;user-select:none}
+header{display:flex;align-items:center;gap:12px;padding:18px 22px 0}
+header img{width:40px;height:40px}
+header h1{font-size:20px;font-weight:700}
+header p{color:var(--mut);font-size:13px}
+nav{display:flex;gap:4px;padding:14px 22px 0;border-bottom:1px solid var(--line)}
+nav button{border:0;background:none;color:var(--mut);font:600 14px inherit;padding:10px 14px;border-bottom:2px solid transparent;cursor:pointer}
+nav button.on{color:var(--ink);border-color:var(--gold)}
+main{flex:1;overflow:auto;padding:18px 22px 24px}
+section{display:none}section.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:14px;overflow:hidden}
+.card h2{font-size:12px;font-weight:600;color:var(--mut);padding:12px 16px 4px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:11px 16px;min-height:48px}
+.row+.row{border-top:1px solid var(--line)}
+.row small{display:block;color:var(--mut);font-size:12.5px}
+.sw{position:relative;width:44px;height:26px;flex:none}
+.sw input{opacity:0;position:absolute;inset:0;margin:0;cursor:pointer}
+.sw i{position:absolute;inset:0;border-radius:13px;background:#33416b;transition:.2s;pointer-events:none}
+.sw i::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.2s}
+.sw input:checked+i{background:var(--gold)}
+.sw input:checked+i::after{transform:translateX(18px)}
+.sw input:focus-visible+i{outline:2px solid var(--gold);outline-offset:2px}
+.seg{display:flex;background:#0d1838;border-radius:10px;padding:3px;gap:2px;flex:none}
+.seg button{border:0;background:none;color:var(--mut);font:600 13px inherit;padding:7px 12px;border-radius:8px;cursor:pointer;min-height:32px}
+.seg button.on{background:var(--gold);color:#2a1a00}
+input[type=range]{width:200px;accent-color:var(--gold)}
+.btn{border:0;border-radius:10px;background:#24356b;color:var(--ink);font:600 14px inherit;padding:9px 16px;cursor:pointer;min-height:38px}
+.btn.gold{background:var(--gold);color:#2a1a00}
+.btn:hover{filter:brightness(1.12)}
+kbd{font:600 12px ui-monospace,monospace;background:#0d1838;border:1px solid var(--line);border-radius:6px;padding:3px 7px}
+.about{text-align:center;padding:30px 10px}
+.about img{width:96px;height:96px}
+.about h2{font-size:24px;margin-top:10px}
+.about p{color:var(--mut);margin-top:6px}
+</style>
+</head>
+<body>
+<header><img src="icon.png" alt=""><div><h1>Snowfall</h1><p>Live winter wallpaper</p></div></header>
+<nav id="tabs">
+  <button data-t="wallpaper" class="on">Wallpaper</button>
+  <button data-t="activities">Activities</button>
+  <button data-t="general">General</button>
+  <button data-t="about">About</button>
+</nav>
+<main>
+<section id="wallpaper" class="on">
+  <div class="card"><h2>Snow</h2>
+    <div class="row"><span>Snowfall amount</span><span><input type="range" min="0" max="100" data-k="density"> <b id="densV"></b></span></div>
+  </div>
+  <div class="card"><h2>Sky</h2>
+    <div class="row"><span>Northern lights</span><label class="sw"><input type="checkbox" data-k="aurora"><i></i></label></div>
+    <div class="row"><span>Shooting stars</span><label class="sw"><input type="checkbox" data-k="shooting"><i></i></label></div>
+  </div>
+  <div class="card"><h2>Clock</h2>
+    <div class="row"><span>Show clock</span><label class="sw"><input type="checkbox" data-k="clock"><i></i></label></div>
+    <div class="row"><span>24-hour time</span><label class="sw"><input type="checkbox" data-k="h24"><i></i></label></div>
+    <div class="row"><span>Greeting (Good morning, Good night…)</span><label class="sw"><input type="checkbox" data-k="greet"><i></i></label></div>
+    <div class="row"><span>Position</span><div class="seg" data-k="clockPos"><button data-v="tl">Left</button><button data-v="tc">Center</button><button data-v="tr">Right</button></div></div>
+  </div>
+  <div class="card"><h2>Performance</h2>
+    <div class="row"><span>Graphics<small>Balanced uses less battery</small></span><div class="seg" data-k="quality"><button data-v="high">High</button><button data-v="balanced">Balanced</button></div></div>
+    <div class="row"><span>Frame rate<small>30 FPS uses about half the CPU</small></span><div class="seg" data-k="fps" data-num><button data-v="30">30 FPS</button><button data-v="60">60 FPS</button></div></div>
+  </div>
+</section>
+
+<section id="activities">
+  <div class="card"><h2>Play</h2>
+    <div class="row"><span>Play mode<small>Click anywhere on the screen to play. Press Esc or wait 25 seconds to exit.</small></span><button class="btn gold" id="play">Start</button></div>
+    <div class="row"><span>Click does</span><div class="seg" data-k="mode"><button data-v="ball">Snowball</button><button data-v="man">Snowman</button><button data-v="fire">Fireworks</button><button data-v="lamp">Lights</button></div></div>
+  </div>
+  <div class="card"><h2>Toolbar</h2>
+    <div class="row"><span>Show activity toolbar<small>Drag it anywhere. Drag the corner to resize: tall makes it vertical, wide makes it horizontal.</small></span><label class="sw"><input type="checkbox" data-k="bar"><i></i></label></div>
+    <div class="row"><span>Size and position</span><button class="btn" id="resetBar">Reset</button></div>
+  </div>
+  <div class="card"><h2>Extras</h2>
+    <div class="row"><span>Mouse movement makes wind</span><label class="sw"><input type="checkbox" data-k="wind"><i></i></label></div>
+    <div class="row"><span>Occasional fireworks on their own</span><label class="sw"><input type="checkbox" data-k="idleFire"><i></i></label></div>
+    <div class="row"><span>Snowmen and piled-up snow</span><button class="btn" id="clear">Clear</button></div>
+  </div>
+  <div class="card"><h2>Shortcuts</h2>
+    <div class="row"><span>Start or stop play mode</span><span><kbd id="kP"></kbd></span></div>
+    <div class="row"><span>Next activity</span><span><kbd id="kS"></kbd></span></div>
+  </div>
+</section>
+
+<section id="general">
+  <div class="card"><h2>Startup</h2>
+    <div class="row"><span>Start Snowfall when I log in</span><label class="sw"><input type="checkbox" data-k="launchAtLogin"><i></i></label></div>
+  </div>
+  <div class="card"><h2>Screens</h2>
+    <div class="row"><span>Show wallpaper on</span><div class="seg" data-k="screens"><button data-v="all">All screens</button><button data-v="main">Main screen only</button></div></div>
+  </div>
+  <div class="card"><h2>Battery</h2>
+    <div class="row"><span>Pause on battery power</span><label class="sw"><input type="checkbox" data-k="pauseBattery"><i></i></label></div>
+    <div class="row"><span><small>Animation also pauses automatically while the computer is asleep or locked.</small></span></div>
+  </div>
+</section>
+
+<section id="about">
+  <div class="about">
+    <img src="icon.png" alt="">
+    <h2>Snowfall</h2>
+    <p id="ver"></p>
+    <p>A snowy night in the mountains, right on your desktop.<br>Control it from the snowflake icon in the menu bar or system tray.</p>
+    <p style="margin-top:18px"><button class="btn" id="quit">Quit Snowfall</button></p>
+  </div>
+</section>
+</main>
+<script>
+{
+const S=window.snowfall,$=id=>document.getElementById(id);
+let prefs={};
+function render(){
+  document.querySelectorAll('input[type=checkbox][data-k]').forEach(i=>i.checked=!!prefs[i.dataset.k]);
+  document.querySelectorAll('input[type=range][data-k]').forEach(i=>{if(document.activeElement!==i)i.value=prefs[i.dataset.k]});
+  $('densV').textContent=Math.round(prefs.density)+'%';
+  document.querySelectorAll('.seg[data-k]').forEach(s=>s.querySelectorAll('button').forEach(b=>b.classList.toggle('on',String(prefs[s.dataset.k])===b.dataset.v)));
+  $('play').textContent=prefs.playing?'Stop':'Start';
+  const mod=prefs.platform==='darwin'?'⌥ ⌘ ':'Ctrl + Alt + ';
+  $('kP').textContent=mod+'P';$('kS').textContent=mod+'S';
+  $('ver').textContent='Version '+(prefs.version||'1.0.0');
+}
+document.querySelectorAll('input[type=checkbox][data-k]').forEach(i=>i.onchange=()=>S.setPref(i.dataset.k,i.checked));
+document.querySelectorAll('input[type=range][data-k]').forEach(i=>i.oninput=()=>{S.setPref(i.dataset.k,Number(i.value));$('densV').textContent=i.value+'%'});
+document.querySelectorAll('.seg[data-k]').forEach(s=>s.querySelectorAll('button').forEach(b=>b.onclick=()=>S.setPref(s.dataset.k,'num' in s.dataset?Number(b.dataset.v):b.dataset.v)));
+$('play').onclick=()=>S.action(prefs.playing?'stop-play':'play');
+$('resetBar').onclick=()=>S.action('reset-toolbar');
+$('clear').onclick=()=>S.action('clear');
+$('quit').onclick=()=>S.action('quit');
+function show(t){if(!$(t))t='wallpaper';document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===t))}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.t));
+show(location.hash.slice(1));
+S.onPrefs(p=>{prefs=p;render()});
+S.getPrefs().then(p=>{prefs=p;render()});
+}
+</script>
+</body>
+</html>

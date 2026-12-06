@@ -1,0 +1,49 @@
+{
+  "name": "snowfall",
+  "productName": "Snowfall",
+  "version": "1.0.0",
+  "description": "Live winter wallpaper with activities for macOS, Windows and Linux",
+  "main": "src/main.js",
+  "author": "Snowfall",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --publish never",
+    "dist:mac": "electron-builder --mac --publish never",
+    "dist:win": "electron-builder --win --publish never",
+    "dist:linux": "electron-builder --linux --publish never"
+  },
+  "dependencies": {
+    "koffi": "^2.9.0"
+  },
+  "devDependencies": {
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "app.snowfall.wallpaper",
+    "productName": "Snowfall",
+    "files": ["src/**/*", "package.json"],
+    "asarUnpack": ["node_modules/koffi/**"],
+    "directories": { "buildResources": "build", "output": "dist" },
+    "mac": {
+      "target": [{ "target": "dmg", "arch": ["arm64", "x64"] }],
+      "category": "public.app-category.entertainment",
+      "artifactName": "Snowfall-mac-${arch}.${ext}",
+      "identity": null,
+      "extendInfo": { "LSUIElement": true }
+    },
+    "dmg": { "title": "Snowfall" },
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }, { "target": "portable", "arch": ["x64"] }]
+    },
+    "nsis": { "oneClick": true, "perMachine": false, "artifactName": "Snowfall-windows-setup.${ext}" },
+    "portable": { "artifactName": "Snowfall-windows-portable.${ext}" },
+    "linux": {
+      "target": [{ "target": "AppImage", "arch": ["x64"] }, { "target": "deb", "arch": ["x64"] }],
+      "category": "Utility",
+      "maintainer": "Snowfall <snowfall@users.noreply.github.com>",
+      "artifactName": "Snowfall-linux-${arch}.${ext}"
+    }
+  }
+}

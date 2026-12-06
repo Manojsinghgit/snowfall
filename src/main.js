@@ -1,0 +1,344 @@
+// Snowfall — live winter wallpaper for macOS, Windows and Linux.
+const { app, BrowserWindow, screen, Tray, Menu, ipcMain, globalShortcut, powerMonitor, nativeImage, shell } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+
+const IS_MAC = process.platform === 'darwin';
+const IS_WIN = process.platform === 'win32';
+const IS_LINUX = process.platform === 'linux';
+
+if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
+
+/* ---------------- settings ---------------- */
+const DEFAULTS = {
+  density: 55, clock: true, h24: true, greet: true, aurora: true, shooting: true,
+  quality: 'high', fps: 30, clockPos: 'tc',
+  mode: 'ball', idleFire: true, wind: true, bar: true,
+  pauseBattery: false, screens: 'all', launchAtLogin: false,
+  toolbarBounds: null,
+};
+const prefsFile = () => path.join(app.getPath('userData'), 'prefs.json');
+let prefs = { ...DEFAULTS };
+function loadPrefs() {
+  try { prefs = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(prefsFile(), 'utf8')) }; } catch { prefs = { ...DEFAULTS }; }
+}
+let saveTimer;
+function savePrefs() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try { fs.mkdirSync(path.dirname(prefsFile()), { recursive: true }); fs.writeFileSync(prefsFile(), JSON.stringify(prefs, null, 2)); } catch (e) { console.error(e); }
+  }, 300);
+}
+function setPref(key, value) {
+  if (!(key in DEFAULTS) || prefs[key] === value) return;
+  const old = prefs[key];
+  prefs[key] = value;
+  savePrefs();
+  if (key === 'screens') buildWalls();
+  if (key === 'bar') updateToolbar();
+  if (key === 'launchAtLogin') applyLoginItem();
+  if (key === 'quality' || key === 'fps' || old !== value) pushAll();
+  broadcastPrefs();
+  refreshTray();
+}
+
+/* ---------------- state ---------------- */
+let walls = [];          // { win, display, ready }
+let toolbar = null, settingsWin = null, overlay = null, tray = null;
+let userPaused = false, asleep = false, onBattery = false;
+let playTimer = null;
+
+const MODES = [
+  { key: 'ball', title: 'Snowball' },
+  { key: 'man', title: 'Snowman' },
+  { key: 'fire', title: 'Fireworks' },
+  { key: 'lamp', title: 'House lights' },
+];
+
+const asset = (...p) => path.join(__dirname, ...p);
+const preload = asset('preload.js');
+
+/* ---------------- wallpaper windows ---------------- */
+function paused() { return userPaused || asleep || (prefs.pauseBattery && onBattery); }
+
+function webConfig(d) {
+  const b = d.bounds, w = d.workArea;
+  return {
+    density: prefs.density, clock: prefs.clock, h24: prefs.h24, greet: prefs.greet,
+    aurora: prefs.aurora, shooting: prefs.shooting, dpr: prefs.quality === 'balanced' ? 1 : 2,
+    fps: prefs.fps === 60 ? 60 : 30, clockPos: prefs.clockPos, mode: prefs.mode,
+    idleFire: prefs.idleFire, wind: prefs.wind, bar: false,
+    insets: { t: w.y - b.y, l: w.x - b.x, r: (b.x + b.width) - (w.x + w.width), b: (b.y + b.height) - (w.y + w.height) },
+    paused: paused(),
+  };
+}
+
+function js(wall, code) {
+  if (wall.ready && !wall.win.isDestroyed()) wall.win.webContents.executeJavaScript(code).catch(() => {});
+}
+function push(wall) { js(wall, `window.WP&&WP.apply(${JSON.stringify(webConfig(wall.display))})`); }
+function pushAll() { walls.forEach(push); }
+
+function buildWalls() {
+  walls.forEach(w => { if (!w.win.isDestroyed()) w.win.destroy(); });
+  walls = [];
+  const displays = prefs.screens === 'main' ? [screen.getPrimaryDisplay()] : screen.getAllDisplays();
+  for (const d of displays) {
+    const b = d.bounds;
+    const win = new BrowserWindow({
+      x: b.x, y: b.y, width: b.width, height: b.height,
+      frame: false, show: false, skipTaskbar: true, focusable: false, resizable: false,
+      movable: false, minimizable: false, maximizable: false, hasShadow: false, enableLargerThanScreen: true,
+      backgroundColor: '#050b1e',
+      // macOS: desktop level, behind the icons. Linux (X11): a desktop-type window.
+      type: (IS_MAC || IS_LINUX) ? 'desktop' : undefined,
+      webPreferences: { preload, backgroundThrottling: false, contextIsolation: true },
+    });
+    const wall = { win, display: d, ready: false };
+    win.setIgnoreMouseEvents(true);
+    if (IS_MAC) win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false });
+    win.loadFile(asset('wallpaper', 'index.html'));
+    win.once('ready-to-show', () => {
+      win.showInactive();
+      if (IS_WIN) require('./win-wallpaper').attach(win, d, screen);
+    });
+    walls.push(wall);
+  }
+}
+
+let rebuildTimer;
+function displaysChanged() { clearTimeout(rebuildTimer); rebuildTimer = setTimeout(() => { buildWalls(); fitToolbar(); }, 800); }
+
+/* mouse wind: follow the cursor everywhere, cheaply */
+let lastCursor = null;
+function pollCursor() {
+  const p = screen.getCursorScreenPoint();
+  if (lastCursor && p.x === lastCursor.x && p.y === lastCursor.y) return;
+  lastCursor = p;
+  if (paused() || !prefs.wind) return;
+  for (const w of walls) js(w, `window.WP&&WP.mouse(${p.x - w.display.bounds.x},-9999)`);
+}
+
+/* ---------------- play mode ----------------
+   The wallpaper always stays behind the desktop icons, so it never gets clicks itself.
+   Play mode puts a clear, click-catching layer over the screen under the mouse for a
+   short while; clicks there are passed to the wallpaper. Esc or 25 s of no clicks ends it. */
+function startPlay() {
+  const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  if (overlay && !overlay.isDestroyed()) { bumpPlay(); return; }
+  const b = d.bounds;
+  overlay = new BrowserWindow({
+    x: b.x, y: b.y, width: b.width, height: b.height,
+    frame: false, transparent: true, resizable: false, movable: false, hasShadow: false,
+    skipTaskbar: true, alwaysOnTop: true, enableLargerThanScreen: true, backgroundColor: '#00000000',
+    webPreferences: { preload, contextIsolation: true },
+  });
+  overlay.display = d;
+  overlay.setAlwaysOnTop(true, 'screen-saver');
+  if (IS_MAC) overlay.setVisibleOnAllWorkspaces(true);
+  overlay.loadFile(asset('overlay.html'), { query: { mode: prefs.mode, insetTop: String(d.workArea.y - b.y) } });
+  overlay.on('closed', () => { overlay = null; clearTimeout(playTimer); broadcastPrefs(); refreshTray(); });
+  bumpPlay();
+  broadcastPrefs();
+  refreshTray();
+}
+function bumpPlay() { clearTimeout(playTimer); playTimer = setTimeout(stopPlay, 25000); }
+function stopPlay() { if (overlay && !overlay.isDestroyed()) overlay.close(); }
+function wallFor(display) { return walls.find(w => w.display.id === display.id) || walls[0]; }
+
+/* ---------------- toolbar ---------------- */
+function defaultToolbarBounds() {
+  const wa = screen.getPrimaryDisplay().workArea;
+  const w = 78, h = 440;
+  return { x: wa.x + wa.width - w - 16, y: Math.round(wa.y + (wa.height - h) / 2), width: w, height: h };
+}
+function boundsVisible(b) {
+  return b && screen.getAllDisplays().some(d => {
+    const a = d.workArea;
+    return b.x + 30 < a.x + a.width && b.x + b.width - 30 > a.x && b.y + 20 < a.y + a.height && b.y + b.height - 20 > a.y;
+  });
+}
+function createToolbar() {
+  const b = boundsVisible(prefs.toolbarBounds) ? prefs.toolbarBounds : defaultToolbarBounds();
+  toolbar = new BrowserWindow({
+    ...b, frame: false, transparent: true, resizable: false, maximizable: false, minimizable: false,
+    fullscreenable: false, skipTaskbar: true, hasShadow: true, show: false, backgroundColor: '#00000000',
+    webPreferences: { preload, contextIsolation: true },
+  });
+  if (IS_MAC) toolbar.setVisibleOnAllWorkspaces(true);
+  toolbar.loadFile(asset('toolbar.html'));
+  toolbar.once('ready-to-show', () => { if (prefs.bar) toolbar.showInactive(); });
+  const remember = () => { if (!toolbar.isDestroyed()) { prefs.toolbarBounds = toolbar.getBounds(); savePrefs(); } };
+  toolbar.on('moved', remember);
+  toolbar.on('resized', remember);
+  toolbar.on('closed', () => { toolbar = null; });
+}
+function updateToolbar() {
+  if (!toolbar) return;
+  if (prefs.bar && !toolbar.isVisible()) toolbar.showInactive();
+  if (!prefs.bar && toolbar.isVisible()) toolbar.hide();
+}
+function fitToolbar() { if (toolbar && !boundsVisible(toolbar.getBounds())) resetToolbar(); }
+function resetToolbar() {
+  if (!toolbar) return;
+  const b = defaultToolbarBounds();
+  toolbar.setBounds(b);
+  prefs.toolbarBounds = b; savePrefs();
+  if (!prefs.bar) setPref('bar', true);
+}
+
+/* ---------------- settings window ---------------- */
+function openSettings(tab) {
+  if (settingsWin && !settingsWin.isDestroyed()) { settingsWin.show(); settingsWin.focus(); return; }
+  settingsWin = new BrowserWindow({
+    width: 600, height: 600, minWidth: 520, minHeight: 480, title: 'Snowfall Settings',
+    backgroundColor: '#0b1530', autoHideMenuBar: true, show: false,
+    icon: asset('icon.png'),
+    webPreferences: { preload, contextIsolation: true },
+  });
+  settingsWin.loadFile(asset('settings.html'), tab ? { hash: tab } : undefined);
+  settingsWin.once('ready-to-show', () => settingsWin.show());
+  settingsWin.on('closed', () => { settingsWin = null; });
+  if (IS_MAC) app.dock?.show();
+  settingsWin.on('closed', () => { if (IS_MAC) app.dock?.hide(); });
+}
+
+function broadcastPrefs() {
+  const state = { ...prefs, playing: !!overlay, paused: userPaused, platform: process.platform, version: app.getVersion() };
+  for (const w of [toolbar, settingsWin, overlay]) if (w && !w.isDestroyed()) w.webContents.send('prefs', state);
+}
+
+/* ---------------- tray ---------------- */
+function trayIcon() {
+  if (IS_MAC) { const i = nativeImage.createFromPath(asset('trayTemplate.png')); i.setTemplateImage(true); return i; }
+  return nativeImage.createFromPath(asset('tray.png'));
+}
+function refreshTray() {
+  if (!tray) return;
+  const menu = Menu.buildFromTemplate([
+    { label: overlay ? 'Stop play mode' : 'Play mode', accelerator: 'Alt+CommandOrControl+P', click: () => overlay ? stopPlay() : startPlay() },
+    { label: 'Activity', submenu: MODES.map(m => ({ label: m.title, type: 'radio', checked: prefs.mode === m.key, click: () => setPref('mode', m.key) })) },
+    { label: 'Next activity', accelerator: 'Alt+CommandOrControl+S', click: cycleMode },
+    { type: 'separator' },
+    { label: 'Show toolbar', type: 'checkbox', checked: prefs.bar, click: () => setPref('bar', !prefs.bar) },
+    { label: 'Reset toolbar position', click: resetToolbar },
+    { label: 'Pause', type: 'checkbox', checked: userPaused, click: () => { userPaused = !userPaused; pushAll(); broadcastPrefs(); refreshTray(); } },
+    { label: 'Clear snowmen and snow', click: clearScene },
+    { type: 'separator' },
+    { label: 'Settings…', accelerator: 'CommandOrControl+,', click: () => openSettings() },
+    { label: 'Quit Snowfall', role: 'quit' },
+  ]);
+  tray.setContextMenu(menu);
+  tray.setToolTip('Snowfall');
+}
+
+function cycleMode() {
+  const i = MODES.findIndex(m => m.key === prefs.mode);
+  setPref('mode', MODES[(i + 1) % MODES.length].key);
+}
+function clearScene() { walls.forEach(w => js(w, 'window.WP&&WP.clear()')); }
+
+/* ---------------- start at login ---------------- */
+function applyLoginItem() {
+  const on = !!prefs.launchAtLogin;
+  if (IS_LINUX) {
+    const dir = path.join(os.homedir(), '.config', 'autostart');
+    const file = path.join(dir, 'snowfall.desktop');
+    try {
+      if (on) {
+        fs.mkdirSync(dir, { recursive: true });
+        const exec = process.env.APPIMAGE || process.execPath;
+        fs.writeFileSync(file, `[Desktop Entry]\nType=Application\nName=Snowfall\nExec="${exec}"\nX-GNOME-Autostart-enabled=true\n`);
+      } else if (fs.existsSync(file)) fs.unlinkSync(file);
+    } catch (e) { console.error(e); }
+  } else {
+    app.setLoginItemSettings({ openAtLogin: on, openAsHidden: true });
+  }
+}
+
+/* ---------------- messages from pages ---------------- */
+ipcMain.on('wp', (e, msg) => {
+  const wall = walls.find(w => w.win.webContents === e.sender);
+  if (!wall || typeof msg !== 'string') return;
+  if (msg === 'ready') { wall.ready = true; push(wall); }
+  else if (msg.startsWith('mode:')) setPref('mode', msg.slice(5));
+  else if (msg.startsWith('density:')) setPref('density', Number(msg.slice(8)));
+});
+ipcMain.handle('get-prefs', () => ({ ...prefs, playing: !!overlay, paused: userPaused, platform: process.platform, version: app.getVersion() }));
+ipcMain.on('set-pref', (e, key, value) => setPref(key, value));
+ipcMain.on('action', (e, name, arg) => {
+  switch (name) {
+    case 'play': if (arg) setPref('mode', arg); startPlay(); break;
+    case 'stop-play': stopPlay(); break;
+    case 'clear': clearScene(); break;
+    case 'reset-toolbar': resetToolbar(); break;
+    case 'hide-toolbar': setPref('bar', false); break;
+    case 'settings': openSettings(arg); break;
+    case 'quit': app.quit(); break;
+    case 'open-url': if (/^https:\/\//.test(arg)) shell.openExternal(arg); break;
+    case 'toolbar-menu':
+      Menu.buildFromTemplate([
+        { label: 'Reset size and position', click: resetToolbar },
+        { label: 'Hide toolbar', click: () => setPref('bar', false) },
+        { type: 'separator' },
+        { label: 'Settings…', click: () => openSettings() },
+      ]).popup({ window: toolbar });
+      break;
+  }
+});
+// toolbar resize grip: the page sends how far the pointer moved since the drag started
+let resizeStart = null;
+ipcMain.on('tb-resize', (e, phase, dx, dy) => {
+  if (!toolbar) return;
+  if (phase === 'start') resizeStart = toolbar.getBounds();
+  else if (phase === 'move' && resizeStart) {
+    toolbar.setBounds({ x: resizeStart.x, y: resizeStart.y,
+      width: Math.max(44, Math.min(1400, Math.round(resizeStart.width + dx))),
+      height: Math.max(44, Math.min(1400, Math.round(resizeStart.height + dy))) });
+  } else if (phase === 'end') { resizeStart = null; prefs.toolbarBounds = toolbar.getBounds(); savePrefs(); }
+});
+// play-mode layer
+ipcMain.on('play', (e, kind, x, y) => {
+  if (!overlay || e.sender !== overlay.webContents) return;
+  const wall = wallFor(overlay.display);
+  if (kind === 'click') { js(wall, `window.WP&&WP.click(${Math.round(x)},${Math.round(y)})`); bumpPlay(); }
+  else if (kind === 'move') js(wall, `window.WP&&WP.mouse(${Math.round(x)},${Math.round(y)})`);
+  else if (kind === 'exit') stopPlay();
+});
+
+/* ---------------- app lifecycle ---------------- */
+app.on('second-instance', () => openSettings());
+app.on('window-all-closed', e => e.preventDefault?.());
+
+app.whenReady().then(() => {
+  loadPrefs();
+  if (IS_MAC) app.dock?.hide();
+  buildWalls();
+  createToolbar();
+
+  tray = new Tray(trayIcon());
+  refreshTray();
+  if (!IS_MAC) tray.on('click', () => tray.popUpContextMenu());
+
+  globalShortcut.register('Alt+CommandOrControl+S', cycleMode);
+  globalShortcut.register('Alt+CommandOrControl+P', () => overlay ? stopPlay() : startPlay());
+
+  screen.on('display-added', displaysChanged);
+  screen.on('display-removed', displaysChanged);
+  screen.on('display-metrics-changed', displaysChanged);
+
+  onBattery = powerMonitor.isOnBatteryPower?.() || false;
+  powerMonitor.on('on-battery', () => { onBattery = true; pushAll(); });
+  powerMonitor.on('on-ac', () => { onBattery = false; pushAll(); });
+  for (const ev of ['suspend', 'lock-screen']) powerMonitor.on(ev, () => { asleep = true; pushAll(); });
+  for (const ev of ['resume', 'unlock-screen']) powerMonitor.on(ev, () => { asleep = false; pushAll(); });
+
+  setInterval(pollCursor, 50);
+
+  const first = !fs.existsSync(prefsFile());
+  savePrefs();
+  if (first) openSettings();
+});
+
+app.on('will-quit', () => globalShortcut.unregisterAll());
