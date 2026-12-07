@@ -104,6 +104,8 @@ The **snowflake icon** appears in the top bar or system tray. On GNOME, tray ico
 - **Windows:** quit Snowfall from the tray icon, then go to **Settings → Apps → Installed apps**, find **Snowfall**, and click **Uninstall**. For the portable version, just delete the file. Settings are stored in `%APPDATA%\Snowfall`.
 - **Linux:** quit Snowfall from the tray icon. Delete the AppImage file, or run `sudo apt remove snowfall` for the .deb. Settings are stored in `~/.config/Snowfall`, and the start-at-login entry in `~/.config/autostart/snowfall.desktop`.
 
+Before uninstalling, turn off **Settings → General → Desktop and lock screen** if you want your old wallpaper back; otherwise the snowy picture stays as your wallpaper.
+
 ## Troubleshooting
 
 | Problem | Fix |
@@ -126,6 +128,7 @@ The **snowflake icon** appears in the top bar or system tray. On GNOME, tray ico
   - Drag the toolbar anywhere.
   - Drag its bottom-right corner to resize it. A tall toolbar is vertical, a wide one is horizontal.
   - Right-click it to reset or hide it.
+- **Wallpaper and lock screen:** Snowfall also sets a still picture of the scene as your system wallpaper, so the lock screen shows the snowy village too (no app can animate the lock screen). Turn it off in **Settings → General → Desktop and lock screen** to get your old wallpaper back. On Windows the lock screen keeps the snow picture until you choose another one in Windows Settings.
 - **Play mode** ends when you press any key, right-click, click **Done**, switch to another app, or after 15 seconds without a click (2 minutes at most).
 - **Shortcuts**
 

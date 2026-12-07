@@ -56,6 +56,8 @@ const DEFAULTS = {
   mode: 'ball', idleFire: true, wind: true, bar: true,
   pauseBattery: false, screens: 'all', launchAtLogin: false,
   toolbarBounds: null,
+  systemWallpaper: true, // a still picture of the scene as the system wallpaper and lock screen
+  oldWallpaper: null, stillKey: '',
 };
 const prefsFile = () => path.join(app.getPath('userData'), 'prefs.json');
 let prefs = { ...DEFAULTS };
@@ -76,6 +78,8 @@ function setPref(key, value) {
   if (key === 'screens') buildWalls();
   if (key === 'bar') updateToolbar();
   if (key === 'launchAtLogin') applyLoginItem();
+  if (key === 'systemWallpaper') value ? updateStill(true) : removeStill();
+  if (key === 'aurora') setTimeout(() => updateStill(false), 1500);
   pushAll();
   broadcastPrefs();
   refreshTray();
@@ -172,6 +176,57 @@ function displaysChanged() {
     } else buildWalls();
     fitToolbar();
   }, 800);
+}
+
+/* ---------------- system wallpaper and lock screen ----------------
+   The lock screen cannot run an app, so a still picture of the scene is set as the system's
+   own wallpaper and lock-screen picture. It is taken again only when the main screen's size or
+   the look changes. Turning the option off puts the old wallpaper back. */
+const sysWall = () => require('./system-wallpaper');
+const stillDir = () => path.join(app.getPath('userData'), 'still');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function stillKeyNow() {
+  const d = screen.getPrimaryDisplay();
+  return [d.size.width, d.size.height, d.scaleFactor, prefs.aurora ? 'a' : ''].join('x');
+}
+let stillBusy = false;
+async function updateStill(force) {
+  if (!prefs.systemWallpaper || stillBusy) return;
+  const key = stillKeyNow();
+  const dir = stillDir();
+  const have = fs.existsSync(dir) && fs.readdirSync(dir).some(f => f.startsWith(sysWall().PREFIX));
+  if (!force && have && prefs.stillKey === key) return;
+  const wall = walls.find(w => w.display.id === screen.getPrimaryDisplay().id) || walls[0];
+  if (!wall || !wall.ready || wall.win.isDestroyed()) return;
+  stillBusy = true;
+  try {
+    // remember the user's own wallpaper once, before it is replaced
+    if (!prefs.oldWallpaper) {
+      const old = await sysWall().current();
+      if (old && !sysWall().isOurs(old)) { prefs.oldWallpaper = old; savePrefs(); }
+    }
+    // the picture has no clock: a frozen time would be wrong on the lock screen
+    cmd(wall, 'apply', { ...webConfig(wall.display), clock: false, paused: false });
+    await sleep(700);
+    const img = wall.win.isDestroyed() ? null : await wall.win.webContents.capturePage();
+    push(wall);
+    if (!img || img.isEmpty()) return;
+    fs.mkdirSync(dir, { recursive: true });
+    // a new name each time (macOS keeps showing a cached picture for a reused name);
+    // older pictures are deleted, so only one small file is ever kept
+    const file = path.join(dir, `${sysWall().PREFIX}${Date.now()}.jpg`);
+    fs.writeFileSync(file, img.toJPEG(90));
+    if (await sysWall().set(file)) {
+      for (const f of fs.readdirSync(dir)) if (path.join(dir, f) !== file) fs.rmSync(path.join(dir, f), { force: true });
+      prefs.stillKey = key; savePrefs();
+    }
+  } catch (e) { console.error('Snowfall: still picture failed', e); }
+  finally { stillBusy = false; }
+}
+async function removeStill() {
+  await sysWall().restore(prefs.oldWallpaper);
+  prefs.oldWallpaper = null; prefs.stillKey = ''; savePrefs();
+  fs.rmSync(stillDir(), { recursive: true, force: true });
 }
 
 /* Watchdog: keep the wallpaper on screen until the user turns it off. */
@@ -353,7 +408,11 @@ function applyLoginItem() {
 ipcMain.on('wp', (e, msg) => {
   const wall = walls.find(w => w.win.webContents === e.sender);
   if (!wall || typeof msg !== 'string') return;
-  if (msg === 'ready') { wall.ready = true; push(wall); }
+  if (msg === 'ready') {
+    wall.ready = true; push(wall);
+    // let snow fall and settle for a few seconds before taking the still picture
+    if (wall.display.id === screen.getPrimaryDisplay().id) setTimeout(() => updateStill(false), 8000);
+  }
   else if (msg.startsWith('mode:')) setPref('mode', msg.slice(5));
   else if (msg.startsWith('density:')) setPref('density', Number(msg.slice(8)));
 });
