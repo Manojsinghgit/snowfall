@@ -1,7 +1,7 @@
 {
   "name": "snowfall",
   "productName": "Snowfall",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "Live winter wallpaper with activities for macOS, Windows and Linux",
   "main": "src/main.js",
   "author": "Snowfall",

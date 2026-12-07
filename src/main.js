@@ -143,6 +143,9 @@ function buildWalls() {
     win.once('ready-to-show', () => {
       win.showInactive();
       if (IS_WIN) require('./win-wallpaper').attach(win, d, screen);
+      // Linux: once shown, tell the window manager again that this is the desktop itself
+      // (behind the files, on every workspace, never focused). Twice, for slow window managers.
+      if (IS_LINUX) for (const ms of [200, 1500]) setTimeout(() => { if (!win.isDestroyed()) require('./linux-x11').makeDesktop(win); }, ms);
     });
     walls.push(wall);
   }
@@ -223,7 +226,13 @@ function createToolbar() {
   });
   if (IS_MAC) toolbar.setVisibleOnAllWorkspaces(true);
   toolbar.loadFile(asset('toolbar.html'));
-  toolbar.once('ready-to-show', () => { if (toolbar && prefs.bar) toolbar.showInactive(); });
+  toolbar.once('ready-to-show', () => {
+    if (!toolbar || !prefs.bar) return;
+    toolbar.showInactive();
+    // Linux: on every workspace and out of Alt+Tab, so it never pulls the user back
+    const t = toolbar;
+    if (IS_LINUX) setTimeout(() => { if (!t.isDestroyed()) require('./linux-x11').makeSticky(t); }, 200);
+  });
   const remember = () => { if (toolbar && !toolbar.isDestroyed()) { prefs.toolbarBounds = toolbar.getBounds(); savePrefs(); } };
   // 'moved' and 'resized' only exist on macOS and Windows; Linux has 'move' and 'resize'
   toolbar.on(IS_LINUX ? 'move' : 'moved', remember);
