@@ -7,7 +7,8 @@
 //   - is the desktop (_NET_WM_WINDOW_TYPE_DESKTOP), kept below everything else,
 //   - is on every workspace (sticky, _NET_WM_DESKTOP = all),
 //   - is not in the taskbar, Alt+Tab or the workspace overview,
-//   - never takes keyboard focus (WM_HINTS input = false), so it is never "activated".
+//   - never takes keyboard focus (WM_HINTS input = false), so it is never "activated",
+//   - lets every click through (empty X input shape), so it can never block anything.
 // Uses koffi (prebuilt FFI, already shipped for Windows) so nothing needs compiling.
 let x = null;
 
@@ -35,6 +36,11 @@ function load() {
     XLowerWindow: lib.func('int XLowerWindow(void *dpy, unsigned long w)'),
     XFlush: lib.func('int XFlush(void *dpy)'),
   };
+  // libXext: input shape, so clicks always go through the wallpaper to whatever is under it
+  try {
+    const ext = koffi.load('libXext.so.6');
+    f.XShapeCombineRectangles = ext.func('void XShapeCombineRectangles(void *dpy, unsigned long w, int kind, int x, int y, void *rects, int n, int op, int ordering)');
+  } catch {}
   const dpy = f.XOpenDisplay(null);
   if (!dpy) throw new Error('cannot open the X display');
   const atoms = {};
@@ -66,6 +72,10 @@ function makeDesktop(win) {
     send(a, w, '_NET_WM_DESKTOP', [0xFFFFFFFF, 1]);
     send(a, w, '_NET_WM_STATE', [ADD, a.atom('_NET_WM_STATE_STICKY'), a.atom('_NET_WM_STATE_BELOW'), 1]);
     send(a, w, '_NET_WM_STATE', [ADD, a.atom('_NET_WM_STATE_SKIP_TASKBAR'), a.atom('_NET_WM_STATE_SKIP_PAGER'), 1]);
+    // empty input region (ShapeInput = 2, ShapeSet = 0): the wallpaper can never catch a
+    // click or block the desktop, the terminal or any app, even if a window manager
+    // stacks it above them
+    if (a.f.XShapeCombineRectangles) a.f.XShapeCombineRectangles(a.dpy, w, 2, 0, 0, null, 0, 0, 0);
     a.f.XLowerWindow(a.dpy, w);
     a.f.XFlush(a.dpy);
     return true;

@@ -126,7 +126,7 @@ The **snowflake icon** appears in the top bar or system tray. On GNOME, tray ico
   - Drag the toolbar anywhere.
   - Drag its bottom-right corner to resize it. A tall toolbar is vertical, a wide one is horizontal.
   - Right-click it to reset or hide it.
-- **Play mode** ends when you press **Esc**, click **Done**, or after 25 seconds without a click.
+- **Play mode** ends when you press any key, right-click, click **Done**, switch to another app, or after 15 seconds without a click (2 minutes at most).
 - **Shortcuts**
 
   | Action | macOS | Windows / Linux |

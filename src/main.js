@@ -85,7 +85,7 @@ function setPref(key, value) {
 let walls = [];          // { win, display, ready }
 let toolbar = null, settingsWin = null, overlay = null, tray = null;
 let userPaused = false, asleep = false, onBattery = false;
-let playTimer = null;
+let playTimer = null, playEndTimer = null;
 
 const MODES = [
   { key: 'ball', title: 'Snowball' },
@@ -196,12 +196,17 @@ function startPlay() {
   overlay.setAlwaysOnTop(true, 'screen-saver');
   if (IS_MAC) overlay.setVisibleOnAllWorkspaces(true);
   overlay.loadFile(asset('overlay.html'), { query: { mode: prefs.mode, insetTop: String(d.workArea.y - b.y) } });
-  overlay.on('closed', () => { overlay = null; clearTimeout(playTimer); broadcastPrefs(); refreshTray(); });
+  overlay.on('closed', () => { overlay = null; clearTimeout(playTimer); clearTimeout(playEndTimer); broadcastPrefs(); refreshTray(); });
+  // Play mode must never trap the user: switching to another app (Alt+Tab, Super, a click
+  // that reaches another window) ends it, and it never lasts longer than 2 minutes.
+  const ov = overlay;
+  ov.once('focus', () => ov.on('blur', () => { if (overlay === ov) stopPlay(); }));
+  playEndTimer = setTimeout(stopPlay, 120000);
   bumpPlay();
   broadcastPrefs();
   refreshTray();
 }
-function bumpPlay() { clearTimeout(playTimer); playTimer = setTimeout(stopPlay, 25000); }
+function bumpPlay() { clearTimeout(playTimer); playTimer = setTimeout(stopPlay, 15000); }
 function stopPlay() { if (overlay && !overlay.isDestroyed()) overlay.close(); }
 function wallFor(display) { return walls.find(w => w.display.id === display.id) || walls[0]; }
 

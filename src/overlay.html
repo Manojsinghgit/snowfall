@@ -15,7 +15,7 @@ html,body{height:100%;background:rgba(0,0,0,.01);cursor:crosshair;overflow:hidde
 </style>
 </head>
 <body>
-<div class="pill" id="pill"><span>Play mode: <b id="m">Snowball</b> · click anywhere · Esc to exit</span><button id="x">Done</button></div>
+<div class="pill" id="pill"><span>Play mode: <b id="m">Snowball</b> · click anywhere · any key or right-click to exit</span><button id="x">Done</button></div>
 <script>
 {
 const S=window.snowfall,q=new URLSearchParams(location.search);
@@ -28,7 +28,8 @@ document.getElementById('x').onclick=e=>{e.stopPropagation();S.play('exit')};
 pill.addEventListener('pointerdown',e=>e.stopPropagation());
 addEventListener('pointerdown',e=>{if(e.button===0)S.play('click',e.clientX,e.clientY);else S.play('exit')});
 let last=0;addEventListener('pointermove',e=>{const n=performance.now();if(n-last>30){last=n;S.play('move',e.clientX,e.clientY)}});
-addEventListener('keydown',e=>{if(e.key==='Escape')S.play('exit')});
+// any key ends play mode, so typing always goes back to the user's apps
+addEventListener('keydown',()=>S.play('exit'));
 addEventListener('contextmenu',e=>{e.preventDefault();S.play('exit')});
 }
 </script>
