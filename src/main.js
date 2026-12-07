@@ -21,6 +21,9 @@ if (IS_LINUX) {
   app.commandLine.appendSwitch('log-level', '3');
 }
 
+// Every page is a local file, so Chromium's web caches only waste disk space.
+app.commandLine.appendSwitch('disk-cache-size', String(1024 * 1024));
+
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 
 /* ---------------- graphics safety ----------------
@@ -65,13 +68,12 @@ function savePrefs() {
 }
 function setPref(key, value) {
   if (!(key in DEFAULTS) || prefs[key] === value) return;
-  const old = prefs[key];
   prefs[key] = value;
   savePrefs();
   if (key === 'screens') buildWalls();
   if (key === 'bar') updateToolbar();
   if (key === 'launchAtLogin') applyLoginItem();
-  if (key === 'quality' || key === 'fps' || old !== value) pushAll();
+  pushAll();
   broadcastPrefs();
   refreshTray();
 }
@@ -91,6 +93,8 @@ const MODES = [
 
 const asset = (...p) => path.join(__dirname, ...p);
 const preload = asset('preload.js');
+// spellcheck off: Electron would otherwise download dictionary files on Windows and Linux
+const webPrefs = (extra = {}) => ({ preload, contextIsolation: true, spellcheck: false, ...extra });
 
 /* ---------------- wallpaper windows ---------------- */
 function paused() { return userPaused || asleep || (prefs.pauseBattery && onBattery); }
@@ -99,7 +103,7 @@ function webConfig(d) {
   const b = d.bounds, w = d.workArea;
   return {
     density: prefs.density, clock: prefs.clock, h24: prefs.h24, greet: prefs.greet,
-    aurora: prefs.aurora, shooting: prefs.shooting, dpr: prefs.quality === 'balanced' ? 1 : 2,
+    aurora: prefs.aurora, shooting: prefs.shooting, dpr: prefs.quality === 'balanced' ? 1 : (gpuOff ? 1.5 : 2),
     fps: prefs.fps === 60 ? 60 : 30, clockPos: prefs.clockPos, mode: prefs.mode,
     idleFire: prefs.idleFire, wind: prefs.wind, bar: false,
     insets: { t: w.y - b.y, l: w.x - b.x, r: (b.x + b.width) - (w.x + w.width), b: (b.y + b.height) - (w.y + w.height) },
@@ -107,10 +111,10 @@ function webConfig(d) {
   };
 }
 
-function js(wall, code) {
-  if (wall.ready && !wall.win.isDestroyed()) wall.win.webContents.executeJavaScript(code).catch(() => {});
+function cmd(wall, name, ...args) {
+  if (wall && wall.ready && !wall.win.isDestroyed()) wall.win.webContents.send('wp-cmd', name, args);
 }
-function push(wall) { js(wall, `window.WP&&WP.apply(${JSON.stringify(webConfig(wall.display))})`); }
+function push(wall) { cmd(wall, 'apply', webConfig(wall.display)); }
 function pushAll() { walls.forEach(push); }
 
 function buildWalls() {
@@ -126,7 +130,7 @@ function buildWalls() {
       backgroundColor: '#050b1e',
       // macOS: desktop level, behind the icons. Linux (X11): a desktop-type window.
       type: (IS_MAC || IS_LINUX) ? 'desktop' : undefined,
-      webPreferences: { preload, backgroundThrottling: false, contextIsolation: true },
+      webPreferences: webPrefs({ backgroundThrottling: false }),
     });
     const wall = { win, display: d, ready: false };
     win.setIgnoreMouseEvents(true);
@@ -141,8 +145,22 @@ function buildWalls() {
   }
 }
 
+// Screen changes: rebuild the windows only when a screen was added, removed, resized or
+// rescaled. A dock, taskbar or panel moving only changes the work area: just tell the pages,
+// so the snow and snowmen stay and no new page has to load.
+const screenKey = list => list.map(d => [d.id, d.bounds.x, d.bounds.y, d.bounds.width, d.bounds.height, d.scaleFactor].join(',')).join(';');
 let rebuildTimer;
-function displaysChanged() { clearTimeout(rebuildTimer); rebuildTimer = setTimeout(() => { buildWalls(); fitToolbar(); }, 800); }
+function displaysChanged() {
+  clearTimeout(rebuildTimer);
+  rebuildTimer = setTimeout(() => {
+    const now = prefs.screens === 'main' ? [screen.getPrimaryDisplay()] : screen.getAllDisplays();
+    if (screenKey(now) === screenKey(walls.map(w => w.display))) {
+      walls.forEach(w => { w.display = now.find(d => d.id === w.display.id) || w.display; });
+      pushAll();
+    } else buildWalls();
+    fitToolbar();
+  }, 800);
+}
 
 /* mouse wind: follow the cursor everywhere, cheaply */
 let lastCursor = null;
@@ -151,7 +169,7 @@ function pollCursor() {
   if (lastCursor && p.x === lastCursor.x && p.y === lastCursor.y) return;
   lastCursor = p;
   if (paused() || !prefs.wind) return;
-  for (const w of walls) js(w, `window.WP&&WP.mouse(${p.x - w.display.bounds.x},-9999)`);
+  for (const w of walls) cmd(w, 'mouse', p.x - w.display.bounds.x);
 }
 
 /* ---------------- play mode ----------------
@@ -166,7 +184,7 @@ function startPlay() {
     x: b.x, y: b.y, width: b.width, height: b.height,
     frame: false, transparent: true, resizable: false, movable: false, hasShadow: false,
     skipTaskbar: true, alwaysOnTop: true, enableLargerThanScreen: true, backgroundColor: '#00000000',
-    webPreferences: { preload, contextIsolation: true },
+    webPreferences: webPrefs(),
   });
   overlay.display = d;
   overlay.setAlwaysOnTop(true, 'screen-saver');
@@ -198,26 +216,27 @@ function createToolbar() {
   toolbar = new BrowserWindow({
     ...b, frame: false, transparent: true, resizable: false, maximizable: false, minimizable: false,
     fullscreenable: false, skipTaskbar: true, hasShadow: true, show: false, backgroundColor: '#00000000',
-    webPreferences: { preload, contextIsolation: true },
+    webPreferences: webPrefs(),
   });
   if (IS_MAC) toolbar.setVisibleOnAllWorkspaces(true);
   toolbar.loadFile(asset('toolbar.html'));
-  toolbar.once('ready-to-show', () => { if (prefs.bar) toolbar.showInactive(); });
-  const remember = () => { if (!toolbar.isDestroyed()) { prefs.toolbarBounds = toolbar.getBounds(); savePrefs(); } };
-  toolbar.on('moved', remember);
-  toolbar.on('resized', remember);
-  toolbar.on('closed', () => { toolbar = null; });
+  toolbar.once('ready-to-show', () => { if (toolbar && prefs.bar) toolbar.showInactive(); });
+  const remember = () => { if (toolbar && !toolbar.isDestroyed()) { prefs.toolbarBounds = toolbar.getBounds(); savePrefs(); } };
+  // 'moved' and 'resized' only exist on macOS and Windows; Linux has 'move' and 'resize'
+  toolbar.on(IS_LINUX ? 'move' : 'moved', remember);
+  toolbar.on(IS_LINUX ? 'resize' : 'resized', remember);
+  const me = toolbar;
+  toolbar.on('closed', () => { if (toolbar === me) toolbar = null; });
 }
+// A hidden toolbar is closed, not just hidden, so it does not keep a page in memory.
 function updateToolbar() {
-  if (!toolbar) return;
-  if (prefs.bar && !toolbar.isVisible()) toolbar.showInactive();
-  if (!prefs.bar && toolbar.isVisible()) toolbar.hide();
+  if (prefs.bar && !toolbar) createToolbar();
+  else if (!prefs.bar && toolbar) { const t = toolbar; toolbar = null; t.destroy(); }
 }
 function fitToolbar() { if (toolbar && !boundsVisible(toolbar.getBounds())) resetToolbar(); }
 function resetToolbar() {
-  if (!toolbar) return;
   const b = defaultToolbarBounds();
-  toolbar.setBounds(b);
+  if (toolbar) toolbar.setBounds(b);
   prefs.toolbarBounds = b; savePrefs();
   if (!prefs.bar) setPref('bar', true);
 }
@@ -229,7 +248,7 @@ function openSettings(tab) {
     width: 600, height: 600, minWidth: 520, minHeight: 480, title: 'Snowfall Settings',
     backgroundColor: '#0b1530', autoHideMenuBar: true, show: false,
     icon: asset('icon.png'),
-    webPreferences: { preload, contextIsolation: true },
+    webPreferences: webPrefs(),
   });
   settingsWin.loadFile(asset('settings.html'), tab ? { hash: tab } : undefined);
   settingsWin.once('ready-to-show', () => settingsWin.show());
@@ -271,7 +290,7 @@ function cycleMode() {
   const i = MODES.findIndex(m => m.key === prefs.mode);
   setPref('mode', MODES[(i + 1) % MODES.length].key);
 }
-function clearScene() { walls.forEach(w => js(w, 'window.WP&&WP.clear()')); }
+function clearScene() { walls.forEach(w => cmd(w, 'clear')); }
 
 /* ---------------- start at login ---------------- */
 function applyLoginItem() {
@@ -282,7 +301,10 @@ function applyLoginItem() {
     try {
       if (on) {
         fs.mkdirSync(dir, { recursive: true });
-        const exec = process.env.APPIMAGE || process.execPath;
+        // The .deb's real binary is "snowfall-bin"; start the "snowfall" launcher next to it,
+        // which adds --no-sandbox, or the app closes at login on Ubuntu 23.10 and later.
+        let exec = process.env.APPIMAGE || process.execPath;
+        if (!process.env.APPIMAGE && exec.endsWith('-bin') && fs.existsSync(exec.slice(0, -4))) exec = exec.slice(0, -4);
         fs.writeFileSync(file, `[Desktop Entry]\nType=Application\nName=Snowfall\nExec="${exec}"\nX-GNOME-Autostart-enabled=true\n`);
       } else if (fs.existsSync(file)) fs.unlinkSync(file);
     } catch (e) { console.error(e); }
@@ -336,8 +358,8 @@ ipcMain.on('tb-resize', (e, phase, dx, dy) => {
 ipcMain.on('play', (e, kind, x, y) => {
   if (!overlay || e.sender !== overlay.webContents) return;
   const wall = wallFor(overlay.display);
-  if (kind === 'click') { js(wall, `window.WP&&WP.click(${Math.round(x)},${Math.round(y)})`); bumpPlay(); }
-  else if (kind === 'move') js(wall, `window.WP&&WP.mouse(${Math.round(x)},${Math.round(y)})`);
+  if (kind === 'click') { cmd(wall, 'click', Math.round(x), Math.round(y)); bumpPlay(); }
+  else if (kind === 'move') cmd(wall, 'mouse', Math.round(x), Math.round(y));
   else if (kind === 'exit') stopPlay();
 });
 
@@ -349,7 +371,7 @@ app.whenReady().then(() => {
   loadPrefs();
   if (IS_MAC) app.dock?.hide();
   buildWalls();
-  createToolbar();
+  if (prefs.bar) createToolbar();
 
   tray = new Tray(trayIcon());
   refreshTray();
