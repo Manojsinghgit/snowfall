@@ -15,6 +15,10 @@ if (IS_LINUX) {
   app.commandLine.appendSwitch('ozone-platform', 'x11');
   // the play-mode layer and the toolbar are transparent windows
   app.commandLine.appendSwitch('enable-transparent-visuals');
+  // Without the GPU (the Linux default, see below) Chromium's X11 software drawer logs
+  // "XGetWindowAttributes failed for window N" for its own helper windows. It is harmless:
+  // the windows still draw. Show only fatal Chromium messages so the terminal stays clean.
+  app.commandLine.appendSwitch('log-level', '3');
 }
 
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }

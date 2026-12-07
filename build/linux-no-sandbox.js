@@ -4,6 +4,8 @@
 // setuid chrome-sandbox helper either. Electron then exits right after it starts:
 // the app "opens and closes". The fix every Electron app ships for this is to start with
 // --no-sandbox, so the real binary is renamed and a small launcher passes the flag.
+// --log-level=3 hides Chromium's harmless X11 software-drawing messages
+// ("XGetWindowAttributes failed for window 1") that worried users in the terminal.
 const fs = require('fs');
 const path = require('path');
 
@@ -17,7 +19,7 @@ exports.default = async function afterPack(context) {
   fs.renameSync(bin, real);
   fs.writeFileSync(bin, `#!/bin/bash
 HERE="$(dirname "$(readlink -f "$0")")"
-exec "$HERE/${exe}-bin" --no-sandbox "$@"
+exec "$HERE/${exe}-bin" --no-sandbox --log-level=3 "$@"
 `);
   fs.chmodSync(bin, 0o755);
 };
