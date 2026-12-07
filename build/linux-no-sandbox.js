@@ -4,8 +4,9 @@
 // setuid chrome-sandbox helper either. Electron then exits right after it starts:
 // the app "opens and closes". The fix every Electron app ships for this is to start with
 // --no-sandbox, so the real binary is renamed and a small launcher passes the flag.
-// --log-level=3 hides Chromium's harmless X11 software-drawing messages
-// ("XGetWindowAttributes failed for window 1") that worried users in the terminal.
+// --ozone-platform=x11 must be on the real command line (see src/main.js): it makes the
+// wallpaper a desktop-type X11 window that sits behind the icons, also on a Wayland session.
+// Started from a terminal, Snowfall goes to the background so the terminal is free again.
 const fs = require('fs');
 const path = require('path');
 
@@ -19,7 +20,13 @@ exports.default = async function afterPack(context) {
   fs.renameSync(bin, real);
   fs.writeFileSync(bin, `#!/bin/bash
 HERE="$(dirname "$(readlink -f "$0")")"
-exec "$HERE/${exe}-bin" --no-sandbox --log-level=3 "$@"
+ARGS=(--no-sandbox --ozone-platform=x11)
+if [ -t 1 ] && [ -z "$SNOWFALL_FOREGROUND" ]; then
+  setsid "$HERE/${exe}-bin" "\${ARGS[@]}" "$@" >/dev/null 2>&1 < /dev/null &
+  echo "Snowfall is running. Use the snowflake icon in the top bar for settings and quit."
+  exit 0
+fi
+exec "$HERE/${exe}-bin" "\${ARGS[@]}" "$@"
 `);
   fs.chmodSync(bin, 0o755);
 };

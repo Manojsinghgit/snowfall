@@ -10,15 +10,18 @@ const IS_LINUX = process.platform === 'linux';
 
 if (IS_LINUX) {
   // Wayland (Ubuntu's default session) does not let an app put its window behind the
-  // desktop, so the wallpaper ends up as a normal window or not at all. Run through X11
-  // (XWayland on a Wayland session), where a desktop-type window works.
-  app.commandLine.appendSwitch('ozone-platform', 'x11');
+  // desktop, so Snowfall runs through X11 (XWayland on a Wayland session).
+  // The choice must be on the real command line: Chromium picks its window system before
+  // this file runs, so appendSwitch here only reached the drawing process. The app then made
+  // Wayland windows (ids 1, 2, 3) while the drawer looked for X11 windows with those ids:
+  // "XGetWindowAttributes failed for window 1" and nothing was drawn. The launcher
+  // (build/linux-no-sandbox.js) passes the flag; started any other way, restart with it.
+  if (app.commandLine.getSwitchValue('ozone-platform') !== 'x11') {
+    app.relaunch({ args: process.argv.slice(1).concat('--ozone-platform=x11') });
+    app.exit(0);
+  }
   // the play-mode layer and the toolbar are transparent windows
   app.commandLine.appendSwitch('enable-transparent-visuals');
-  // Without the GPU (the Linux default, see below) Chromium's X11 software drawer logs
-  // "XGetWindowAttributes failed for window N" for its own helper windows. It is harmless:
-  // the windows still draw. Show only fatal Chromium messages so the terminal stays clean.
-  app.commandLine.appendSwitch('log-level', '3');
 }
 
 // Every page is a local file, so Chromium's web caches only waste disk space.
