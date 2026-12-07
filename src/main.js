@@ -121,7 +121,7 @@ function push(wall) { cmd(wall, 'apply', webConfig(wall.display)); }
 function pushAll() { walls.forEach(push); }
 
 function buildWalls() {
-  walls.forEach(w => { if (!w.win.isDestroyed()) w.win.destroy(); });
+  walls.forEach(w => { w.closing = true; if (!w.win.isDestroyed()) w.win.destroy(); });
   walls = [];
   const displays = prefs.screens === 'main' ? [screen.getPrimaryDisplay()] : screen.getAllDisplays();
   for (const d of displays) {
@@ -135,12 +135,17 @@ function buildWalls() {
       type: (IS_MAC || IS_LINUX) ? 'desktop' : undefined,
       webPreferences: webPrefs({ backgroundThrottling: false }),
     });
-    const wall = { win, display: d, ready: false };
+    const wall = { win, display: d, ready: false, closing: false };
+    // The wallpaper stays until the user turns it off: if its page crashes it is reloaded,
+    // and if the window itself goes away (not closed by Snowfall) all are rebuilt.
+    win.webContents.on('render-process-gone', () => { if (!win.isDestroyed()) { wall.ready = false; win.reload(); } });
+    win.on('closed', () => { if (!wall.closing) displaysChangedNow(); });
     win.setIgnoreMouseEvents(true);
     if (IS_MAC) win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false });
     if (IS_LINUX) win.setVisibleOnAllWorkspaces(true);
     win.loadFile(asset('wallpaper', 'index.html'));
     win.once('ready-to-show', () => {
+      wall.shown = true;
       win.showInactive();
       if (IS_WIN) require('./win-wallpaper').attach(win, d, screen);
       // Linux: once shown, tell the window manager again that this is the desktop itself
@@ -156,6 +161,7 @@ function buildWalls() {
 // so the snow and snowmen stay and no new page has to load.
 const screenKey = list => list.map(d => [d.id, d.bounds.x, d.bounds.y, d.bounds.width, d.bounds.height, d.scaleFactor].join(',')).join(';');
 let rebuildTimer;
+function displaysChangedNow() { clearTimeout(rebuildTimer); rebuildTimer = setTimeout(() => { buildWalls(); fitToolbar(); }, 500); }
 function displaysChanged() {
   clearTimeout(rebuildTimer);
   rebuildTimer = setTimeout(() => {
@@ -166,6 +172,19 @@ function displaysChanged() {
     } else buildWalls();
     fitToolbar();
   }, 800);
+}
+
+/* Watchdog: keep the wallpaper on screen until the user turns it off. */
+function watchWalls() {
+  if (walls.some(w => w.win.isDestroyed())) { displaysChangedNow(); return; }
+  for (const w of walls) {
+    if (!w.shown) continue;
+    if (IS_WIN) require('./win-wallpaper').check(w.win, w.display, screen);
+    else if (!w.win.isVisible()) {
+      w.win.showInactive();
+      if (IS_LINUX) setTimeout(() => { if (!w.win.isDestroyed()) require('./linux-x11').makeDesktop(w.win); }, 200);
+    }
+  }
 }
 
 /* mouse wind: follow the cursor everywhere, cheaply */
@@ -408,6 +427,7 @@ app.whenReady().then(() => {
   for (const ev of ['resume', 'unlock-screen']) powerMonitor.on(ev, () => { asleep = false; pushAll(); });
 
   setInterval(pollCursor, 50);
+  setInterval(watchWalls, 3000);
 
   const first = !fs.existsSync(prefsFile());
   savePrefs();
